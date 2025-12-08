@@ -4,10 +4,11 @@ import time
 import re
 import sys
 
-# 1. 필수 라이브러리
+# 1. 필수 라이브러리 설치
 print("⚙️ 시스템 설정 중... (약 5초)")
 os.system("pip install streamlit pandas -q")
 
+# 클라우드플레어 설치 확인
 if not os.path.exists("cloudflared"):
     os.system("wget -q -O cloudflared https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64")
     os.system("chmod +x cloudflared")
@@ -22,10 +23,14 @@ st.set_page_config(page_title="제주 건축 가능여부 판독기", page_icon=
 st.markdown(\"""
 <style>
     .stApp { background-color: #f8f9fa; }
-    
     .main-title { font-size: 2.2rem; font-weight: 800; color: #1e293b; text-align: center; margin-bottom: 0.5rem; word-break: keep-all; }
-    .sub-title { font-size: 1.1rem; color: #64748b; text-align: center; margin-bottom: 2rem; }
-    .brand-text { font-size: 1.0rem; color: #d97706; text-align: center; font-weight: bold; margin-bottom: 1.5rem; }
+    .sub-title { font-size: 1.1rem; color: #64748b; text-align: center; margin-bottom: 1rem; }
+    
+    .youtube-box {
+        background-color: #000; padding: 10px; border-radius: 15px; margin-bottom: 20px; text-align: center;
+        box-shadow: 0 4px 10px rgba(0,0,0,0.2);
+    }
+    .youtube-label { color: white; font-weight: bold; margin-bottom: 10px; display: block; }
     
     .css-card { background-color: white; padding: 25px; border-radius: 15px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); margin-bottom: 20px; border: 1px solid #e9ecef; }
     .section-title { font-size: 1.3rem; font-weight: 800; color: #343a40; margin-bottom: 15px; border-bottom: 2px solid #f1f3f5; padding-bottom: 10px; }
@@ -38,9 +43,6 @@ st.markdown(\"""
     .result-box-success { background-color: #ecfdf5; border: 2px solid #10b981; border-radius: 10px; padding: 20px; text-align: center; margin-top: 20px; }
     .result-box-fail { background-color: #fef2f2; border: 2px solid #ef4444; border-radius: 10px; padding: 20px; text-align: center; margin-top: 20px; }
     
-    .footer-box { margin-top: 30px; padding: 25px; text-align: center; background-color: #fff7ed; border-radius: 15px; border: 1px solid #ffedd5; color: #9a3412; font-weight: 700; font-size: 1.1rem; }
-    
-    /* [NEW] 안내 문구 강조 스타일 */
     .guide-msg {
         background-color: #fff7ed; color: #c2410c; padding: 10px; border-radius: 8px; 
         text-align: center; font-weight: bold; margin-bottom: 15px; border: 1px solid #ffedd5;
@@ -51,7 +53,15 @@ st.markdown(\"""
 # --- 상단 헤더 ---
 st.markdown('<div class="main-title">🍊 제주 건축 가능여부 판독기</div>', unsafe_allow_html=True)
 st.markdown('<div class="sub-title">"내 땅에 내가 원하는 건물을 지을 수 있을까?"</div>', unsafe_allow_html=True)
-st.markdown('<div class="brand-text">제주 설계/인허가 전문 <span style="background-color:#fff7ed; padding:3px 8px; border-radius:5px; color:#c2410c;">생각하는 건축</span> 김호식 010-2823-2382</div>', unsafe_allow_html=True)
+
+# [수정] 유튜브 영상 직접 삽입 (팝업 차단 우회 효과)
+# 여기에 원하는 유튜브 영상 주소를 넣으세요 (지금은 예시 영상)
+YOUTUBE_URL = "https://youtu.be/2ygo1dhMHr8?si=ONBIv1x_U2aHY0CZ" 
+
+with st.expander("📺 '생각하는 건축' 최신 영상 보기 (클릭해서 열기/닫기)", expanded=True):
+    st.video(YOUTUBE_URL)
+    st.markdown('<div style="text-align:center;"><a href="https://www.youtube.com/@제주건축1번지" target="_blank" style="color:#cc0000; font-weight:bold; text-decoration:none;">👉 생각하는 건축 유튜브 채널 바로가기 (구독하기)</a></div>', unsafe_allow_html=True)
+
 
 # --- 데이터 정의 ---
 JEJU_ZONES = {
@@ -70,7 +80,6 @@ BUILDING_TYPES = {
     "숙박시설": {"icon": "🏨"}, "공장/창고": {"icon": "🏭"}
 }
 
-# 제주 조례 기반 허용 용도
 PERMISSIONS = {
     "제1종전용주거지역": ["단독주택", "다세대주택", "제1종근생"],
     "제2종전용주거지역": ["단독주택", "다세대주택", "제1종근생"],
@@ -94,15 +103,10 @@ col_input, col_result = st.columns([1, 1])
 with col_input:
     st.markdown('<div class="css-card" style="height: 100%;">', unsafe_allow_html=True)
     st.markdown('<div class="section-title">1. 내 땅 정보 입력</div>', unsafe_allow_html=True)
-    
-    # [NEW] 요청하신 문구 추가
     st.markdown('<div class="guide-msg">📢 토지이음 사이트에서 본인 토지 검색 후<br>아래 칸에 내용을 기입해 주세요!</div>', unsafe_allow_html=True)
-
-    # 토지이음 버튼
     st.markdown('<a href="http://www.eum.go.kr/web/am/amMain.jsp" target="_blank" class="eum-btn">🔎 토지이음 열기 (클릭)</a>', unsafe_allow_html=True)
     
     st.text_input("주소 (기록용)", placeholder="예: 애월읍 유수암리 1234")
-    
     sel_zone = st.selectbox("용도지역 (토지이음 확인)", list(JEJU_ZONES.keys()), index=4)
     sel_district = st.selectbox("용도지구 (취락지구 등)", JEJU_DISTRICTS, index=0)
     sel_area = st.number_input("대지면적 (㎡)", value=330.0, step=10.0)
@@ -112,7 +116,6 @@ with col_input:
     st.markdown('<div class="section-title">2. 짓고 싶은 건물 선택</div>', unsafe_allow_html=True)
     
     if 'usage' not in st.session_state: st.session_state['usage'] = "단독주택"
-    
     allowed_list = PERMISSIONS.get(sel_zone, [])
     
     cols = st.columns(4)
@@ -128,9 +131,7 @@ with col_input:
     
     if st.session_state['usage'] not in allowed_list:
         st.warning(f"⚠️ 선택하신 '{sel_zone}'에서는 '{st.session_state['usage']}' 건축이 제한됩니다.")
-
     st.markdown('</div>', unsafe_allow_html=True)
-
 
 # [오른쪽: 결과창]
 with col_result:
@@ -175,14 +176,16 @@ with col_result:
             <p style="margin-top:10px; color:#333;">법적 한도를 넘었습니다. 면적이나 층수를 줄이세요.</p>
         </div>
         \""", unsafe_allow_html=True)
-
     st.markdown('</div>', unsafe_allow_html=True)
 
 # 하단 푸터
 st.markdown(\"""
-<div class="footer-box">
-    💧 상수도 및 도로너비 관계와 최종 인허가 부분은 
-    <span style="background-color:white; padding:4px 10px; border-radius:15px; border:2px solid #f97316; margin-left:5px; color:#ea580c;">생각하는 건축</span>과 함께!
+<div style="margin-top:20px; text-align:center; padding:20px; background:#fff7ed; border-radius:10px;">
+    <strong>더 자세한 내용이 궁금하신가요?</strong><br><br>
+    <a href="https://www.youtube.com/@제주건축1번지" target="_blank" 
+       style="background-color:red; color:white; padding:10px 20px; text-decoration:none; border-radius:5px; font-weight:bold;">
+       📺 생각하는 건축 유튜브 채널 방문하기
+    </a>
 </div>
 \""", unsafe_allow_html=True)
 """
@@ -190,7 +193,7 @@ st.markdown(\"""
 with open("app.py", "w", encoding='utf-8') as f:
     f.write(app_code)
 
-print("🚀 V12.1 (안내 문구 추가 버전) 실행 중...")
+print("🚀 V13.1 (유튜브 영상 탑재 버전) 실행 중...")
 subprocess.Popen(["streamlit", "run", "app.py", "--server.port", "8501"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 time.sleep(3)
 p = subprocess.Popen(["./cloudflared", "tunnel", "--url", "http://localhost:8501"], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
